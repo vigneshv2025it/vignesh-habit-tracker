@@ -1,0 +1,6 @@
+{
+  "name": "Cadence",
+  "description": "A calm, minimal habit tracker with daily rituals, calendar heatmaps, analytics, reflection journal, achievements, theme support, reminders, and local backup & restore.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
