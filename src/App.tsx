@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { AppRoute, Habit, ThemeMode } from './domain/models/entities';
 import { getDaySummary, getTodayKey } from './domain/usecases/habitMetrics';
 import { useHabitStore } from './presentation/hooks/useHabitStore';
@@ -62,6 +62,10 @@ export default function App() {
     setJournalTargetDate(dateKey);
     setRoute('journal');
   };
+
+  const handleClearJournalDate = useCallback(() => {
+    setJournalTargetDate(null);
+  }, []);
 
   return (
     <>
@@ -135,7 +139,7 @@ export default function App() {
             entries={store.state.journalEntries}
             habits={store.state.habits}
             initialDate={journalTargetDate}
-            onClearInitialDate={() => setJournalTargetDate(null)}
+            onClearInitialDate={handleClearJournalDate}
             onSaveEntry={store.upsertJournalEntry}
             onDeleteEntry={store.deleteJournalEntry}
           />

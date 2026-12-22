@@ -38,6 +38,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [importError, setImportError] = useState('');
   const [confirmClear, setConfirmClear] = useState(false);
+  const [avatarFailed, setAvatarFailed] = useState(false);
+  const initials = settings.userName
+    .trim()
+    .split(/\s+/)
+    .map((p) => p[0]?.toUpperCase() ?? '')
+    .slice(0, 2)
+    .join('') || 'C';
   const [permissionState, setPermissionState] = useState<string>(() => {
     if (typeof window === 'undefined' || !('Notification' in window)) {
       return 'unsupported';
@@ -130,12 +137,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       {/* Profile & Preferences */}
       <section className="rounded-2xl bg-white dark:bg-[#151920] border border-[#E5E7EB] dark:border-[#242A33] p-6 space-y-6">
         <div className="flex items-center gap-4">
-          <img
-            src="/src/assets/images/cadence_profile_avatar_1797930818683.jpg"
-            alt={settings.userName}
-            referrerPolicy="no-referrer"
-            className="w-14 h-14 rounded-full object-cover bg-[#E5E7EB] dark:bg-[#262C36] shrink-0"
-          />
+          {avatarFailed ? (
+            <span className="w-14 h-14 rounded-full bg-[#E5E7EB] dark:bg-[#262C36] text-base font-semibold text-[#374151] dark:text-[#D1D5DB] flex items-center justify-center shrink-0">
+              {initials}
+            </span>
+          ) : (
+            <img
+              src="/src/assets/images/cadence_profile_avatar_1797930818683.jpg"
+              alt={settings.userName}
+              referrerPolicy="no-referrer"
+              onError={() => setAvatarFailed(true)}
+              className="w-14 h-14 rounded-full object-cover bg-[#E5E7EB] dark:bg-[#262C36] shrink-0"
+            />
+          )}
           <div className="flex-1 min-w-0">
             <label
               htmlFor="setting-name"

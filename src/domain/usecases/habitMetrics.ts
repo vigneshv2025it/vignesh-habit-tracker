@@ -23,8 +23,15 @@ export function formatDateKey(date: Date): string {
 }
 
 export function parseDateKey(dateKey: string): Date {
-  const [y, m, d] = dateKey.split('-').map(Number);
-  return new Date(y, (m || 1) - 1, d || 1, 12, 0, 0, 0);
+  const parts = typeof dateKey === 'string' ? dateKey.split('-').map(Number) : [];
+  const y = parts[0];
+  const m = parts[1];
+  const d = parts[2];
+  if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d) || y < 1970) {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12, 0, 0, 0);
+  }
+  return new Date(y, m - 1, d, 12, 0, 0, 0);
 }
 
 export function getTodayKey(): string {
@@ -376,8 +383,9 @@ export function computeAchievements(
   stats: StatisticsCache
 ): Achievement[] {
   const activeCount = habits.filter((h) => !h.archived).length;
+  const completionMap = getCompletionMap(completions);
   const maxHabitStreak = habits.reduce((best, h) => {
-    const streak = getHabitStreak(h, getCompletionMap(completions)).longest;
+    const streak = getHabitStreak(h, completionMap).longest;
     return Math.max(best, streak);
   }, 0);
 

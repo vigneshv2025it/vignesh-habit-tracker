@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Plus, Search, Trash2 } from 'lucide-react';
 import {
   Habit,
@@ -44,6 +44,16 @@ export const JournalView: React.FC<JournalViewProps> = ({
   const [draftMood, setDraftMood] = useState<MoodLevel>(4);
   const [draftLinkedIds, setDraftLinkedIds] = useState<string[]>([]);
   const [savedNotice, setSavedNotice] = useState<string>('');
+  const savedTimerRef = useRef<number | null>(null);
+  const initializedRef = useRef(false);
+
+  useEffect(() => {
+    return () => {
+      if (savedTimerRef.current !== null) {
+        window.clearTimeout(savedTimerRef.current);
+      }
+    };
+  }, []);
 
   const sortedEntries = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -79,7 +89,7 @@ export const JournalView: React.FC<JournalViewProps> = ({
     setSavedNotice('');
   };
 
-  // Handle cross-view navigation from Dashboard/Calendar
+  // Handle cross-view navigation from Dashboard/Calendar and initial selection
   useEffect(() => {
     if (initialDate) {
       const existing = entries.find((e) => e.date === initialDate);
@@ -88,12 +98,13 @@ export const JournalView: React.FC<JournalViewProps> = ({
       } else {
         startNewEntry(initialDate);
       }
+      initializedRef.current = true;
       onClearInitialDate();
-    } else if (!activeId && entries.length > 0 && draftTitle === '' && draftBody === '') {
-      loadEntryIntoEditor(sortedEntries[0] ?? entries[0]);
+    } else if (!initializedRef.current && sortedEntries.length > 0) {
+      loadEntryIntoEditor(sortedEntries[0]);
+      initializedRef.current = true;
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialDate]);
+  }, [initialDate, entries, sortedEntries, onClearInitialDate]);
 
   const handleSave = (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -108,7 +119,13 @@ export const JournalView: React.FC<JournalViewProps> = ({
     });
     setActiveId(saved.id);
     setSavedNotice('Saved locally');
-    window.setTimeout(() => setSavedNotice(''), 2500);
+    if (savedTimerRef.current !== null) {
+      window.clearTimeout(savedTimerRef.current);
+    }
+    savedTimerRef.current = window.setTimeout(() => {
+      setSavedNotice('');
+      savedTimerRef.current = null;
+    }, 2500);
   };
 
   const toggleLinkedHabit = (habitId: string) => {
@@ -249,7 +266,7 @@ export const JournalView: React.FC<JournalViewProps> = ({
               value={draftTitle}
               onChange={(e) => setDraftTitle(e.target.value)}
               placeholder="Title for today's reflection..."
-              className="w-full text-xl sm:text-2xl font-semibold font-[var(--font-display)] bg-transparent border-0 p-0 text-[#111827] dark:text-[#F3F4F6] placeholder:text-[#9CA3AF] dark:placeholder:text-[#4B5563] focus:outline-none"
+              className="w-full text-xl sm:text-2xl font-semibold font-display bg-transparent border-0 p-0 text-[#111827] dark:text-[#F3F4F6] placeholder:text-[#9CA3AF] dark:placeholder:text-[#4B5563] focus:outline-none"
             />
 
             {/* Calm Mood Selector */}

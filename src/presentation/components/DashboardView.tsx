@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ArrowRight,
   Check,
@@ -72,6 +72,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onOpenNewHabit,
   onOpenJournalForDate,
 }) => {
+  const [heroImageFailed, setHeroImageFailed] = useState(false);
   const todayKey = getTodayKey();
   const isToday = selectedDate === todayKey;
   const firstName = userName.trim().split(/\s+/)[0] || 'there';
@@ -176,13 +177,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
         </div>
 
-        <div className="hidden lg:block lg:col-span-5 relative min-h-[210px] bg-[#E8ECE9] dark:bg-[#1B222A]">
-          <img
-            src="/src/assets/images/cadence_morning_light_1797930820262.jpg"
-            alt="Soft morning light across a stone table with a ceramic cup and eucalyptus leaf"
-            referrerPolicy="no-referrer"
-            className="absolute inset-0 w-full h-full object-cover"
-          />
+        <div className="hidden lg:block lg:col-span-5 relative min-h-[210px] bg-gradient-to-br from-[#E7ECE9] to-[#DCE3DE] dark:from-[#1B222A] dark:to-[#131920]">
+          {!heroImageFailed && (
+            <img
+              src="/src/assets/images/cadence_morning_light_1797930820262.jpg"
+              alt="Soft morning light across a stone table with a ceramic cup and eucalyptus leaf"
+              referrerPolicy="no-referrer"
+              onError={() => setHeroImageFailed(true)}
+              className="absolute inset-0 w-full h-full object-cover"
+            />
+          )}
         </div>
       </section>
 
@@ -432,6 +436,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                               <div className="flex items-center gap-1 rounded-lg bg-[#F3F4F6] dark:bg-[#1E242E] p-0.5">
                                 <button
                                   type="button"
+                                  disabled={count === 0}
                                   onClick={() =>
                                     onIncrementHabit(
                                       habit.id,
@@ -440,7 +445,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                                     )
                                   }
                                   aria-label={`Decrease ${habit.title}`}
-                                  className="min-h-[34px] min-w-[34px] rounded-md flex items-center justify-center text-[#374151] dark:text-[#D1D5DB] hover:bg-white dark:hover:bg-[#2A323F] transition-colors cursor-pointer"
+                                  className="min-h-[34px] min-w-[34px] rounded-md flex items-center justify-center text-[#374151] dark:text-[#D1D5DB] hover:bg-white dark:hover:bg-[#2A323F] transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
                                 >
                                   <Minus className="w-3.5 h-3.5" />
                                 </button>

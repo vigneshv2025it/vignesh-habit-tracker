@@ -19,6 +19,7 @@ import {
   computeStatisticsCache,
   getCompletionMap,
   getTodayKey,
+  isHabitScheduledForDate,
 } from '../../domain/usecases/habitMetrics';
 import { createEmptyState, createSeedState } from '../../data/seedData';
 import {
@@ -50,25 +51,40 @@ export function useHabitStore() {
     saveStoreState(state);
   }, [state]);
 
+  // Cleanup active toast timeout on unmount
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
   // Apply Light / Dark / System theme & reduced motion cleanly on <html>
   useEffect(() => {
     const root = document.documentElement;
-    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+    root.classList.toggle('reduce-motion', state.settings.reduceMotion);
+
+    const hasMatchMedia = typeof window !== 'undefined' && typeof window.matchMedia === 'function';
+    const mediaQuery = hasMatchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
 
     const applyTheme = () => {
       const shouldBeDark =
         state.settings.theme === 'dark' ||
-        (state.settings.theme === 'system' && mediaQuery.matches);
+        (state.settings.theme === 'system' && Boolean(mediaQuery?.matches));
       root.classList.toggle('dark', shouldBeDark);
-      root.classList.toggle('reduce-motion', state.settings.reduceMotion);
     };
 
     applyTheme();
-    mediaQuery.addEventListener('change', applyTheme);
-    return () => mediaQuery.removeEventListener('change', applyTheme);
+    if (!mediaQuery) return;
+    if (typeof mediaQuery.addEventListener === 'function') {
+      mediaQuery.addEventListener('change', applyTheme);
+      return () => mediaQuery.removeEventListener('change', applyTheme);
+    }
+    return undefined;
   }, [state.settings.theme, state.settings.reduceMotion]);
 
-  // Optional browser notification checker for scheduled habit reminders
+  // Optional browser notification checker for scheduled habit reminders & daily digest
   useEffect(() => {
     if (!state.settings.remindersEnabled) return;
     if (typeof window === 'undefined' || !('Notification' in window)) return;
@@ -82,8 +98,12 @@ export function useHabitStore() {
       if (lastReminderMinuteRef.current === hhmm) return;
       lastReminderMinuteRef.current = hhmm;
 
+      const todayKey = getTodayKey();
       const dueHabits = state.habits.filter(
-        (h) => !h.archived && h.reminderTime === hhmm
+        (h) =>
+          !h.archived &&
+          h.reminderTime === hhmm &&
+          isHabitScheduledForDate(h, todayKey)
       );
       for (const h of dueHabits) {
         try {
@@ -94,25 +114,41 @@ export function useHabitStore() {
           // Notification construction may be restricted in sandboxed contexts
         }
       }
+
+      if (state.settings.dailyDigestTime === hhmm) {
+        try {
+          new Notification('Cadence — Daily Check-In', {
+            body: 'Take a quiet moment to review today’s habits and journal.',
+          });
+        } catch {
+          // Ignore sandbox restriction
+        }
+      }
     };
 
     const id = window.setInterval(checkReminders, 30000);
     return () => window.clearInterval(id);
-  }, [state.settings.remindersEnabled, state.habits]);
+  }, [
+    state.settings.remindersEnabled,
+    state.settings.dailyDigestTime,
+    state.habits,
+  ]);
 
   const showToast = useCallback((message: string, undo?: () => void) => {
-    if (toastTimerRef.current) {
+    if (toastTimerRef.current !== null) {
       window.clearTimeout(toastTimerRef.current);
     }
     setToast({ id: makeId('toast'), message, undo });
     toastTimerRef.current = window.setTimeout(() => {
       setToast(null);
+      toastTimerRef.current = null;
     }, 4000);
   }, []);
 
   const dismissToast = useCallback(() => {
-    if (toastTimerRef.current) {
+    if (toastTimerRef.current !== null) {
       window.clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
     }
     setToast(null);
   }, []);
@@ -121,6 +157,7 @@ export function useHabitStore() {
     (updater: (prev: HabitStoreState) => HabitStoreState) => {
       setState((prev) => {
         const next = updater(prev);
+        if (next === prev) return prev;
         return {
           ...next,
           statisticsCache: computeStatisticsCache(
@@ -215,17 +252,24 @@ export function useHabitStore() {
         completions: prev.completions.filter((c) => c.habitId !== habitId),
       }));
       showToast(`Deleted "${snapshotHabit.title}"`, () => {
-        commitState((prev) => ({
-          ...prev,
-          habits: [...prev.habits, snapshotHabit],
-          completions: [...prev.completions, ...snapshotCompletions],
-        }));
+        commitState((prev) => {
+          const exists = prev.habits.some((h) => h.id === snapshotHabit.id);
+          const existingCompIds = new Set(prev.completions.map((c) => c.id));
+          return {
+            ...prev,
+            habits: exists ? prev.habits : [...prev.habits, snapshotHabit],
+            completions: [
+              ...prev.completions,
+              ...snapshotCompletions.filter((c) => !existingCompIds.has(c.id)),
+            ],
+          };
+        });
       });
     },
     [state.habits, state.completions, commitState, showToast]
   );
 
-  // Completion mutations
+  // Completion mutations (functional updates prevent stale closures on rapid taps)
   const setHabitCount = useCallback(
     (habitId: string, dateKey: string, count: number, note?: string) => {
       const safeCount = Math.max(0, count);
@@ -264,25 +308,82 @@ export function useHabitStore() {
 
   const toggleHabitCompletion = useCallback(
     (habitId: string, dateKey: string) => {
-      const habit = state.habits.find((h) => h.id === habitId);
-      if (!habit) return;
-      const current = completionMap.get(`${habitId}::${dateKey}`)?.count ?? 0;
-      const next = current >= habit.targetPerDay ? 0 : habit.targetPerDay;
-      setHabitCount(habitId, dateKey, next);
+      commitState((prev) => {
+        const habit = prev.habits.find((h) => h.id === habitId);
+        if (!habit) return prev;
+        const existingIdx = prev.completions.findIndex(
+          (c) => c.habitId === habitId && c.date === dateKey
+        );
+        const current = existingIdx >= 0 ? prev.completions[existingIdx].count : 0;
+        const nextCount = current >= habit.targetPerDay ? 0 : habit.targetPerDay;
+        if (nextCount === 0) {
+          if (existingIdx === -1) return prev;
+          return {
+            ...prev,
+            completions: prev.completions.filter((_, i) => i !== existingIdx),
+          };
+        }
+        const record: CompletionRecord = {
+          id:
+            existingIdx >= 0
+              ? prev.completions[existingIdx].id
+              : `comp-${habitId}-${dateKey}`,
+          habitId,
+          date: dateKey,
+          count: nextCount,
+          note: existingIdx >= 0 ? prev.completions[existingIdx].note : undefined,
+          completedAt: new Date().toISOString(),
+        };
+        if (existingIdx === -1) {
+          return { ...prev, completions: [...prev.completions, record] };
+        }
+        const next = [...prev.completions];
+        next[existingIdx] = record;
+        return { ...prev, completions: next };
+      });
     },
-    [state.habits, completionMap, setHabitCount]
+    [commitState]
   );
 
   const incrementHabitCount = useCallback(
     (habitId: string, dateKey: string, delta: number) => {
-      const habit = state.habits.find((h) => h.id === habitId);
-      if (!habit) return;
-      const current = completionMap.get(`${habitId}::${dateKey}`)?.count ?? 0;
-      const maxVal = Math.max(habit.targetPerDay * 3, habit.targetPerDay + 10);
-      const next = Math.max(0, Math.min(maxVal, current + delta));
-      setHabitCount(habitId, dateKey, next);
+      commitState((prev) => {
+        const habit = prev.habits.find((h) => h.id === habitId);
+        if (!habit) return prev;
+        const existingIdx = prev.completions.findIndex(
+          (c) => c.habitId === habitId && c.date === dateKey
+        );
+        const current = existingIdx >= 0 ? prev.completions[existingIdx].count : 0;
+        const maxVal = Math.max(habit.targetPerDay * 3, habit.targetPerDay + 10);
+        const nextCount = Math.max(0, Math.min(maxVal, current + delta));
+        if (nextCount === current) return prev;
+        if (nextCount === 0) {
+          if (existingIdx === -1) return prev;
+          return {
+            ...prev,
+            completions: prev.completions.filter((_, i) => i !== existingIdx),
+          };
+        }
+        const record: CompletionRecord = {
+          id:
+            existingIdx >= 0
+              ? prev.completions[existingIdx].id
+              : `comp-${habitId}-${dateKey}`,
+          habitId,
+          date: dateKey,
+          count: nextCount,
+          note: existingIdx >= 0 ? prev.completions[existingIdx].note : undefined,
+          completedAt: new Date().toISOString(),
+        };
+        if (existingIdx === -1) {
+          return { ...prev, completions: [...prev.completions, record] };
+        }
+        const next = [...prev.completions];
+        next[existingIdx] = record;
+        return { ...prev, completions: next };
+      });
     },
-    [state.habits, completionMap, setHabitCount]
+    [commitState]
   );
 
   // Category CRUD

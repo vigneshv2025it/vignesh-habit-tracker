@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   BarChart3,
   BookOpen,
@@ -41,7 +41,14 @@ export const AppShell: React.FC<AppShellProps> = ({
   userName,
   children,
 }) => {
+  const [avatarFailed, setAvatarFailed] = useState(false);
   const todayRatio = todayScheduled > 0 ? Math.round((todayCompleted / todayScheduled) * 100) : 0;
+  const initials = userName
+    .trim()
+    .split(/\s+/)
+    .map((p) => p[0]?.toUpperCase() ?? '')
+    .slice(0, 2)
+    .join('') || 'C';
 
   return (
     <div className="min-h-screen flex bg-[#F5F6F7] dark:bg-[#0D1014] text-[#111827] dark:text-[#F3F4F6]">
@@ -52,7 +59,7 @@ export const AppShell: React.FC<AppShellProps> = ({
           <button
             type="button"
             onClick={() => onNavigate('dashboard')}
-            className="text-xl font-semibold tracking-tight font-[var(--font-display)] text-[#111827] dark:text-[#F3F4F6] whitespace-nowrap shrink-0"
+            className="text-xl font-semibold tracking-tight font-display text-[#111827] dark:text-[#F3F4F6] whitespace-nowrap shrink-0"
           >
             Cadence
           </button>
@@ -141,12 +148,19 @@ export const AppShell: React.FC<AppShellProps> = ({
               onClick={() => onNavigate('settings')}
               className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer group"
             >
-              <img
-                src="/src/assets/images/cadence_profile_avatar_1797930818683.jpg"
-                alt={userName}
-                referrerPolicy="no-referrer"
-                className="w-7 h-7 rounded-full object-cover shrink-0 bg-[#E5E7EB] dark:bg-[#262C36]"
-              />
+              {avatarFailed ? (
+                <span className="w-7 h-7 rounded-full bg-[#E5E7EB] dark:bg-[#262C36] text-[11px] font-semibold text-[#374151] dark:text-[#D1D5DB] flex items-center justify-center shrink-0">
+                  {initials}
+                </span>
+              ) : (
+                <img
+                  src="/src/assets/images/cadence_profile_avatar_1797930818683.jpg"
+                  alt={userName}
+                  referrerPolicy="no-referrer"
+                  onError={() => setAvatarFailed(true)}
+                  className="w-7 h-7 rounded-full object-cover shrink-0 bg-[#E5E7EB] dark:bg-[#262C36]"
+                />
+              )}
               <span className="text-xs font-medium text-[#374151] dark:text-[#D1D5DB] truncate group-hover:underline">
                 {userName}
               </span>
@@ -169,7 +183,7 @@ export const AppShell: React.FC<AppShellProps> = ({
           <button
             type="button"
             onClick={() => onNavigate('dashboard')}
-            className="text-base font-semibold tracking-tight font-[var(--font-display)] text-[#111827] dark:text-[#F3F4F6] whitespace-nowrap shrink-0"
+            className="text-base font-semibold tracking-tight font-display text-[#111827] dark:text-[#F3F4F6] whitespace-nowrap shrink-0"
           >
             Cadence
           </button>

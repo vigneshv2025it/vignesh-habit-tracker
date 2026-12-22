@@ -13,6 +13,54 @@ import { createSeedState, DEFAULT_SETTINGS, SCHEMA_VERSION } from './seedData';
 
 const STORAGE_KEY = 'cadence_habit_tracker_v1';
 
+function normalizeState(parsed: HabitStoreState): HabitStoreState {
+  const mergedSettings = { ...DEFAULT_SETTINGS, ...parsed.settings };
+  const validCategories = parsed.categories.filter(
+    (c) => c && typeof c.id === 'string' && typeof c.name === 'string'
+  );
+  const categories =
+    validCategories.length > 0 ? validCategories : createSeedState().categories;
+  const fallbackCategoryId = categories[0].id;
+  const habits = parsed.habits
+    .filter((h) => h && typeof h.id === 'string' && typeof h.title === 'string')
+    .map((h) => ({
+      ...h,
+      description: typeof h.description === 'string' ? h.description : '',
+      categoryId: categories.some((c) => c.id === h.categoryId)
+        ? h.categoryId
+        : fallbackCategoryId,
+      customDays: Array.isArray(h.customDays) ? h.customDays : [0, 1, 2, 3, 4, 5, 6],
+      targetPerDay: Math.max(1, Number(h.targetPerDay) || 1),
+      unit: typeof h.unit === 'string' && h.unit.trim() ? h.unit : 'session',
+      reminderTime: typeof h.reminderTime === 'string' ? h.reminderTime : null,
+      archived: Boolean(h.archived),
+    }));
+  const completions = parsed.completions.filter(
+    (r) =>
+      r &&
+      typeof r.habitId === 'string' &&
+      typeof r.date === 'string' &&
+      Number.isFinite(Number(r.count))
+  );
+  const journalEntries = parsed.journalEntries
+    .filter((j) => j && typeof j.id === 'string' && typeof j.date === 'string')
+    .map((j) => ({
+      ...j,
+      title: typeof j.title === 'string' ? j.title : 'Untitled reflection',
+      body: typeof j.body === 'string' ? j.body : '',
+      linkedHabitIds: Array.isArray(j.linkedHabitIds) ? j.linkedHabitIds : [],
+    }));
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    categories,
+    habits,
+    completions,
+    journalEntries,
+    settings: mergedSettings,
+    statisticsCache: computeStatisticsCache(habits, categories, completions),
+  };
+}
+
 export function loadStoreState(): HabitStoreState {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -27,20 +75,7 @@ export function loadStoreState(): HabitStoreState {
       saveStoreState(seed);
       return seed;
     }
-    const mergedSettings = { ...DEFAULT_SETTINGS, ...parsed.settings };
-    return {
-      schemaVersion: SCHEMA_VERSION,
-      categories: parsed.categories,
-      habits: parsed.habits,
-      completions: parsed.completions,
-      journalEntries: parsed.journalEntries,
-      settings: mergedSettings,
-      statisticsCache: computeStatisticsCache(
-        parsed.habits,
-        parsed.categories,
-        parsed.completions
-      ),
-    };
+    return normalizeState(parsed);
   } catch {
     return createSeedState();
   }
@@ -92,18 +127,5 @@ export async function parseImportFile(file: File): Promise<HabitStoreState> {
   if (!validateBackupPayload(parsed)) {
     throw new Error('This file is not a valid Cadence backup JSON.');
   }
-  const mergedSettings = { ...DEFAULT_SETTINGS, ...parsed.settings };
-  return {
-    schemaVersion: SCHEMA_VERSION,
-    categories: parsed.categories,
-    habits: parsed.habits,
-    completions: parsed.completions,
-    journalEntries: parsed.journalEntries,
-    settings: mergedSettings,
-    statisticsCache: computeStatisticsCache(
-      parsed.habits,
-      parsed.categories,
-      parsed.completions
-    ),
-  };
+  return normalizeState(parsed);
 }

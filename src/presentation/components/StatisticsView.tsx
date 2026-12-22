@@ -199,15 +199,15 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
         <div className="w-full overflow-x-auto">
           <svg
             viewBox={`0 0 ${W} ${H}`}
-            className="w-full min-w-[460px] h-auto"
+            className="w-full min-w-[460px] h-auto text-[#111827] dark:text-[#F3F4F6]"
             role="img"
             aria-label={`Daily completion rate trend over the last ${range} days`}
             onMouseLeave={() => setHoveredIdx(null)}
           >
             <defs>
               <linearGradient id="cadenceAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#0F766E" stopOpacity="0.22" />
-                <stop offset="100%" stopColor="#0F766E" stopOpacity="0.01" />
+                <stop offset="0%" stopColor="#14B8A6" stopOpacity="0.26" />
+                <stop offset="100%" stopColor="#14B8A6" stopOpacity="0.01" />
               </linearGradient>
             </defs>
 
@@ -303,7 +303,7 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
                   </text>
                 ))}
 
-            {/* Hit areas for hover/touch inspection */}
+            {/* Hit areas for hover/touch/keyboard inspection */}
             {coords.map((c, i) => {
               const hitW = series.length > 1 ? plotW / (series.length - 1) : plotW;
               return (
@@ -314,8 +314,18 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
                   width={Math.max(8, hitW)}
                   height={plotH}
                   fill="transparent"
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`${c.pt.label}: ${c.pt.completed} of ${c.pt.scheduled} completed (${c.pt.rate}%)`}
                   onMouseEnter={() => setHoveredIdx(i)}
+                  onClick={() => setHoveredIdx(i)}
                   onFocus={() => setHoveredIdx(i)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setHoveredIdx(i);
+                    }
+                  }}
                 />
               );
             })}
